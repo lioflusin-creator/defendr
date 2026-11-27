@@ -115,7 +115,7 @@ Les améliorations du logiciel ne s’installent pas toutes seules dans votre co
 
 1. Ouvrez `https://github.com/VOTRE-PSEUDO/defendr`.
 2. Si GitHub indique que votre copie est en retard (« This branch is X commits behind »), cliquez sur **Sync fork** puis **Update branch**.
-3. Regardez si un nouveau fichier `migration-N.sql` est apparu, avec un numéro **supérieur à 16**. Si oui, exécutez-le une fois dans Supabase, comme à l’étape 4 (avec le lien `…/main/migration-N.sql`).
+3. Regardez si un nouveau fichier `migration-N.sql` est apparu, avec un numéro **supérieur à 17**. Si oui, exécutez-le une fois dans Supabase, comme à l’étape 4 (avec le lien `…/main/migration-N.sql`).
 4. Fermez puis rouvrez le logiciel, deux fois, pour charger la nouvelle version.
 
 Votre fichier `config.js` est conservé lors des mises à jour.

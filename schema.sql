@@ -899,3 +899,8 @@ create policy "admin supprime signatures" on storage.objects for delete to authe
 alter table public.members
   add column if not exists adac_sent_at date,
   add column if not exists adac_season_id uuid references public.seasons(id) on delete set null;
+
+-- ---------- migration-17 : réinscription de fin de saison ----------
+alter table public.members
+  add column if not exists renewal_wanted boolean not null default false,
+  add column if not exists health_date date;

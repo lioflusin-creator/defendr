@@ -47,7 +47,7 @@
           <div class="field"><label for="em">E-mail</label><input class="input" id="em" name="email" type="email" autocomplete="email"></div>
           <div class="field full"><label for="ad">Adresse postale</label><input class="input" id="ad" name="address" autocomplete="street-address"></div>
           <div class="field"><label for="ts">Taille de T-shirt</label><select class="input" id="ts" name="tshirt_size"><option value="">—</option><option>XS</option><option>S</option><option>M</option><option>L</option><option>XL</option><option>XXL</option><option>XXXL</option></select></div>
-          <div class="field"><label for="ft">Cotisation</label><select class="input" id="ft" name="fee_type"></select></div>
+          <div class="field"><label for="ft">Cotisation</label><select class="input" id="ft" name="fee_type"></select><span class="help" id="ft-help" hidden>Tarif ancien adhérent appliqué automatiquement pour une réinscription.</span></div>
         </div>
       </section>
 
@@ -83,8 +83,10 @@
           <p class="small" id="hq-links"></p>
           <label class="check"><input type="checkbox" name="health_attested" id="ha"><span id="ha-txt"></span></label>
           <div class="field mt"><label for="hq">Questionnaire rempli (facultatif, photo ou PDF)</label><input class="input" id="hq" type="file" accept="application/pdf,image/*"></div>
+          <div class="alert info small" id="hq-renew" hidden>Réinscription : un <strong>nouveau</strong> questionnaire de santé est obligatoire pour la nouvelle saison, même si rien n’a changé.</div>
           <div class="alert info small">Une seule réponse « OUI », ou une question dont vous n’êtes pas sûr(e) : un certificat médical est obligatoire. Choisissez alors « J’envoie mon certificat médical ».</div>
         </div>
+        <div class="field mt" id="hd-f" hidden><label class="req" for="hd" id="hd-label">Date</label><input class="input" id="hd" name="health_date" type="date"><span class="help" id="hd-help"></span></div>
       </section>
 
       <section class="card card-pad">
@@ -108,7 +110,8 @@
         <div class="field"><label>Droit à l’image (photos et vidéos du club)</label>
           <div class="choice"><label><input type="radio" name="consent_image" value="oui" required>J’accepte</label><label><input type="radio" name="consent_image" value="non">Je refuse</label></div></div>
         <label class="check"><input type="checkbox" name="consent_data" required><span>J’accepte que mes données soient utilisées par le club pour la gestion de mon adhésion. <span class="req"></span></span></label>
-        <label class="check"><input type="checkbox" name="rules_accepted" required><span>J’ai lu et j’accepte sans réserve le règlement intérieur du club. <span class="req"></span></span></label>
+        <label class="check"><input type="checkbox" name="rules_read" required><span>J’ai lu le règlement intérieur du club. <span class="req"></span></span></label>
+        <label class="check"><input type="checkbox" name="rules_accepted" required><span>J’accepte sans réserve le règlement intérieur du club. <span class="req"></span></span></label>
         <label class="check"><input type="checkbox" name="insurance_informed" required><span>J’ai pris connaissance de la possibilité de souscrire une assurance complémentaire. <span class="req"></span></span></label>
         <p class="small muted mt">Vos données sont uniquement accessibles aux responsables du club, hébergées en France, et ne sont jamais transmises à des tiers. Vous pouvez demander à les consulter, les corriger ou les supprimer à tout moment auprès du club.</p>
       </section>
@@ -145,6 +148,10 @@
     const refreshHealth = () => {
       const m = healthMode(), minor = isMinor(), known = !!$('#bd').value;
       $('#h-cert').hidden = m !== 'certificat'; $('#h-q').hidden = m !== 'questionnaire';
+      $('#hq-renew').hidden = !renewal;
+      $('#hd-f').hidden = !renewal || !m;
+      $('#hd-label').textContent = m === 'certificat' ? 'Date du certificat médical' : 'Date à laquelle vous avez rempli le questionnaire';
+      $('#hd-help').textContent = m === 'certificat' ? 'Le certificat doit avoir moins d’un an.' : 'Le questionnaire doit avoir été rempli il y a moins de 3 mois.';
       const links = [(!known || !minor) && link(docs.qss, 'Questionnaire QS-SPORT (adultes)'), (!known || minor) && link(docs.qss_mineur, 'Questionnaire de santé du sportif mineur')].filter(Boolean);
       $('#hq-links').innerHTML = links.length ? 'Téléchargez et remplissez le questionnaire pour vous-même : ' + links.join(' · ') : '';
       $('#ha-txt').innerHTML = minor ? 'En tant que responsable légal, j’atteste que toutes les réponses au questionnaire de santé du sportif mineur sont « NON ». <span class="req"></span>'
@@ -172,6 +179,7 @@
     document.querySelectorAll('[name=payment_method]').forEach(r => r.addEventListener('change', refreshPay));
     ['#fn', '#ln'].forEach(id => $(id).addEventListener('change', refreshPay));
 
+    let renewal = false; // fiche de renouvellement (lien personnel « ?r=… »)
     const age = d => { if (!d) return null; const b = new Date(d + 'T00:00:00'), n = new Date(); let a = n.getFullYear() - b.getFullYear(); if (n < new Date(n.getFullYear(), b.getMonth(), b.getDate())) a--; return a; };
     const isMinor = () => (age($('#bd').value) ?? 99) < 18;
     $('#bd').addEventListener('change', () => { $('#minor-block').hidden = !isMinor(); refreshHealth(); });
@@ -185,10 +193,15 @@
         const { data: prev } = await sb.rpc('renewal_info', { p_token: renewalToken });
         if (prev && prev.first_name) {
           for (const [k, v] of Object.entries(prev)) { const el = $('#f').elements[k]; if (el && v != null && !el.value) el.value = v; }
-          const ft = $('#ft'); if ([...ft.options].some(o => o.value === 'Ancien(ne) adhérent(e)')) ft.value = 'Ancien(ne) adhérent(e)';
+          renewal = true;
+          const ft = $('#ft'); if ([...ft.options].some(o => o.value === 'Ancien(ne) adhérent(e)')) { ft.value = 'Ancien(ne) adhérent(e)'; ft.disabled = true; $('#ft-help').hidden = false; }
+          const q = document.querySelector('[name=health_mode][value=questionnaire]'); q.checked = true;
+          document.querySelector('[name=health_mode][value=certificat]').parentElement.lastChild.textContent = 'J’ai répondu « OUI » à une question : j’envoie un certificat médical';
           $('#bd').dispatchEvent(new Event('change'));
-          document.querySelector('.reg-head h1').textContent = 'Réinscription';
-          $('#f').insertAdjacentHTML('afterbegin', `<div class="alert info">Bonjour ${esc(prev.first_name)} ! Vos informations sont déjà remplies : vérifiez-les, joignez votre justificatif de santé pour la nouvelle saison et envoyez la fiche.</div>`);
+          document.querySelector('.reg-head h1').textContent = 'Renouvellement d’inscription';
+          document.title = 'Réinscription' + (club.club_name ? ' — ' + club.club_name : '');
+          $('#send').textContent = 'Envoyer ma demande de réinscription';
+          $('#f').insertAdjacentHTML('afterbegin', `<div class="alert info">Bonjour ${esc(prev.first_name)} ! Vos informations sont déjà remplies : <strong>corrigez ce qui a changé</strong> (adresse, téléphone, taille de T-shirt…), remplissez et datez un nouveau questionnaire de santé, cochez les autorisations et consentements, puis envoyez la fiche.</div>`);
         }
       } catch {}
     }
@@ -208,20 +221,30 @@
       if (!d.first_name) missing.push('prénom'); if (!d.last_name) missing.push('nom'); if (!d.birth_date) missing.push('date de naissance');
       if (!d.phone) missing.push('téléphone'); if (!d.emergency_contact || !d.emergency_phone) missing.push('contact d’urgence');
       if (!d.consent_image) missing.push('droit à l’image');
-      if (!d.consent_data || !d.rules_accepted || !d.insurance_informed) missing.push('les cases de consentement obligatoires');
+      if (!d.consent_data) missing.push('le consentement à l’utilisation des données');
+      if (!d.rules_read) missing.push('la lecture du règlement intérieur');
+      if (!d.rules_accepted) missing.push('l’acceptation sans réserve du règlement intérieur');
+      if (!d.insurance_informed) missing.push('la case sur l’assurance complémentaire');
       if (isMinor() && (!d.guardian_name || !d.guardian_phone)) missing.push('responsable légal');
       const cert = $('#hc').files[0], quest = $('#hq').files[0];
       if (!d.health_mode) missing.push('justificatif de santé');
       else if (d.health_mode === 'certificat' && !cert) missing.push('le certificat médical (photo ou PDF)');
       else if (d.health_mode === 'questionnaire' && !d.health_attested) missing.push('l’attestation du questionnaire de santé');
+      if (renewal && d.health_mode) {
+        const days = d.health_date ? (Date.now() - new Date(d.health_date + 'T00:00:00')) / 864e5 : null;
+        const max = d.health_mode === 'certificat' ? 365 : 92, what = d.health_mode === 'certificat' ? 'du certificat médical' : 'du questionnaire de santé';
+        if (days == null) missing.push('la date ' + what);
+        else if (days < -1) missing.push('une date ' + what + ' qui ne soit pas dans le futur');
+        else if (days > max) missing.push(d.health_mode === 'certificat' ? 'un certificat médical de moins d’un an' : 'un nouveau questionnaire de santé (celui-ci date de plus de 3 mois)');
+      }
       const files = d.health_mode === 'certificat' ? [[cert, 'certificat']] : quest ? [[quest, 'questionnaire']] : [];
       if (files.some(([f]) => f.size > 10 * 1024 * 1024)) missing.push('un fichier de 10 Mo maximum (prenez une photo moins lourde)');
       if (missing.length) { msg.innerHTML = `<div class="alert error">Merci de compléter : ${esc(missing.join(', '))}.</div>`; msg.scrollIntoView({ block: 'center' }); return; }
       d.consent_image = d.consent_image === 'oui';
-      d.rules_read = d.rules_accepted;
       if (!isMinor()) { delete d.guardian_name; delete d.guardian_phone; delete d.guardian_email; delete d.pickup_persons; delete d.parental_authorization; }
       if (d.health_mode !== 'questionnaire') d.health_attested = false;
-      if (renewalToken) d.renewal_token = renewalToken;
+      if (!renewal) delete d.health_date;
+      if (renewal) { d.renewal_token = renewalToken; d.fee_type = 'Ancien(ne) adhérent(e)'; }
       const btn = $('#send'); btn.disabled = true; btn.textContent = 'Envoi…';
       try {
         const folder = (crypto.randomUUID && crypto.randomUUID()) || Date.now() + '-' + Math.random().toString(36).slice(2);
@@ -234,13 +257,13 @@
           d.health_files.push({ kind, path, name: file.name });
         }
       } catch {
-        btn.disabled = false; btn.textContent = 'Envoyer ma fiche d’inscription';
+        btn.disabled = false; btn.textContent = renewal ? 'Envoyer ma demande de réinscription' : 'Envoyer ma fiche d’inscription';
         msg.innerHTML = `<div class="alert error">Le fichier n’a pas pu être envoyé. Utilisez une photo (JPG, PNG) ou un PDF de moins de 10 Mo, puis réessayez.</div>`; return;
       }
       const { error } = await sb.from('registrations').insert({ data: d });
-      if (error) { btn.disabled = false; btn.textContent = 'Envoyer ma fiche d’inscription'; msg.innerHTML = `<div class="alert error">L’envoi n’a pas fonctionné. Vérifiez votre connexion et réessayez.</div>`; return; }
+      if (error) { btn.disabled = false; btn.textContent = renewal ? 'Envoyer ma demande de réinscription' : 'Envoyer ma fiche d’inscription'; msg.innerHTML = `<div class="alert error">L’envoi n’a pas fonctionné. Vérifiez votre connexion et réessayez.</div>`; return; }
       $('#reg').innerHTML = `<div class="card done-box"><div class="logo-mark" style="margin:0 auto 16px">✓</div><h1 style="font-family:var(--display);text-transform:uppercase">Merci ${esc(d.first_name)} !</h1>
-        <p>Votre fiche d’inscription a bien été envoyée${club.club_name ? ' au ' + esc(club.club_name) : ''}.</p>
+        <p>Votre ${renewal ? 'demande de réinscription' : 'fiche d’inscription'} a bien été envoyée${club.club_name ? ' au ' + esc(club.club_name) : ''}.</p>
         <p class="muted">${d.payment_method === 'Virement' ? `Pensez à faire le virement de la cotisation avec le libellé « COTISATION ${esc(d.last_name.toUpperCase())} ${esc(d.first_name)} ».` : 'Pensez à apporter le règlement de votre cotisation au prochain cours.'} À très vite sur le tatami ! 👊</p></div>`;
       window.scrollTo(0, 0);
     });
