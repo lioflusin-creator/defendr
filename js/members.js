@@ -184,6 +184,7 @@ export function memberForm(m, onSaved, prefill = {}) {
     <div class="fieldset-title">Santé et documents</div>
     ${chk('medical_certificate', 'Certificat médical fourni')}
     ${chk('qss', 'QSS (Questionnaire de Santé Sportive) rempli : vaut certificat médical')}
+    ${'health_date' in v ? inp('health_date', 'Date du questionnaire de santé ou du certificat', 'date') : ''}
     ${chk('medical_waiver', 'Décharge médicale signée')}
     ${inp('medical_waiver_validity', 'Décharge valable jusqu’au', 'date')}
     <div class="field full"><label for="mf-medical_notes">Notes médicales</label><textarea class="input" id="mf-medical_notes" name="medical_notes">${esc(v.medical_notes ?? '')}</textarea><span class="help">Ne notez que ce qui est utile à la sécurité pendant les cours.</span></div>
@@ -377,7 +378,7 @@ export async function viewMember(view, id) {
         <dt>Autre sport de défense</dt><dd>${m.other_defense_sport ? 'Oui' + (m.other_defense_sport_details ? ' — ' + esc(m.other_defense_sport_details) : '') : 'Non'}</dd>
       </dl></div>
       <div class="card card-pad"><h2>Santé et documents</h2><dl class="kv">
-        <dt>Justificatif de santé</dt><dd>${healthBadge(m)}</dd><dt>Certificat médical</dt><dd>${yes(m.medical_certificate)}</dd><dt>QSS</dt><dd>${yes(m.qss)}</dd>
+        <dt>Justificatif de santé</dt><dd>${healthBadge(m)}</dd><dt>Certificat médical</dt><dd>${yes(m.medical_certificate)}</dd><dt>QSS</dt><dd>${yes(m.qss)}</dd>${m.health_date ? `<dt>Daté du</dt><dd>${fmtDate(m.health_date)}</dd>` : ''}
         <dt>Décharge médicale</dt><dd>${yes(m.medical_waiver)}${m.medical_waiver_validity ? ' · jusqu’au ' + fmtDate(m.medical_waiver_validity) : ''}</dd><dt>Notes médicales</dt><dd>${esc(m.medical_notes || '—')}</dd>
       </dl>${m.health_files?.length ? `<div class="small muted mt">Reçu avec l’inscription en ligne :</div><div class="row wrap" id="m-hf" style="gap:6px;margin-top:6px">${healthFileButtons(m.health_files)}</div>` : ''}</div>
       <div class="card card-pad"><h2>Consentements</h2><dl class="kv">

@@ -48,37 +48,46 @@ export async function viewRegistration(view) {
 export const seasonStart = se => { const y = String(se?.label || '').match(/(\d{4})/)?.[1]; return y ? `${y}-08-01` : se?.created_at?.slice(0, 10) || '1900-01-01'; };
 export const renewalUrl = m => `${registrationUrl()}?r=${m.renewal_token}`;
 export const renewalPhone = m => (ageOf(m.birth_date) ?? 99) < 18 && m.guardian_phone ? m.guardian_phone : m.phone;
+export const RETURNING_FEE = 'Ancien(ne) adhérent(e)';
 export const renewalText = m => { const se = activeSeason(), minor = (ageOf(m.birth_date) ?? 99) < 18 && m.guardian_phone;
-  return `Bonjour ${minor && m.guardian_name ? m.guardian_name.split(' ')[0] : m.first_name},\n\nla saison ${se?.label || ''} du ${S.settings?.club_name || 'club'} commence ! Pour ${minor ? 'réinscrire ' + m.first_name : 'te réinscrire'}, la fiche est déjà remplie : il suffit de la vérifier, d’ajouter le certificat médical ou le questionnaire de santé, et de l’envoyer.\n\n${renewalUrl(m)}\n\nÀ très vite sur le tatami !`; };
+  return `Bonjour ${minor && m.guardian_name ? m.guardian_name.split(' ')[0] : m.first_name},\n\nmerci ${minor ? 'de réinscrire ' + m.first_name : 'de te réinscrire'} au ${S.settings?.club_name || 'club'} pour la saison ${se?.label || ''} ! Voici ${minor ? 'sa' : 'ta'} fiche de renouvellement, déjà remplie :\n\n${renewalUrl(m)}\n\n1. Corrige ce qui a changé (adresse, téléphone, taille de T-shirt…).\n2. Remplis et date un nouveau questionnaire de santé.\n3. Coche les autorisations et consentements, puis envoie.\n\nLa cotisation est au tarif ancien adhérent. À très vite sur le tatami !`; };
 
 export async function renewalCard(box) {
   if (!box) return;
   const se = activeSeason();
   const title = `<h2>Réinscription${se ? ' ' + esc(se.label) : ''}</h2>`;
   if (!se) { box.innerHTML = title + `<p class="small muted">Aucune saison active. ${isAdmin() ? '<a href="#/parametres">Créez la nouvelle saison dans les Paramètres</a>' : 'Le président ou le trésorier doit créer la nouvelle saison'} pour lancer les réinscriptions.</p>`; return; }
-  const { data, error } = await sb.from('members').select('id, first_name, last_name, phone, birth_date, guardian_name, guardian_phone, status, registration_date, renewal_token, renewal_sent_at, renewed_season_id').eq('status', 'actif').order('last_name');
+  const { data, error } = await sb.from('members').select('*').eq('status', 'actif').order('last_name');
   if (error) { box.innerHTML = title + '<div class="small muted">Impossible de charger les membres.</div>'; return; }
   if (data.length && !('renewal_token' in data[0])) { box.innerHTML = title + '<div class="alert error">Pour activer la réinscription, exécutez une fois le fichier <strong>migration-10.sql</strong> dans Supabase → Éditeur SQL.</div>'; return; }
+  if (data.length && !('renewal_wanted' in data[0])) { box.innerHTML = title + '<div class="alert error">Pour activer la fiche de renouvellement, exécutez une fois le fichier <strong>migration-17.sql</strong> dans Supabase → Éditeur SQL.</div>'; return; }
   const start = seasonStart(se);
   const concerned = data.filter(m => (m.registration_date || '1900-01-01') < start);
   const done = concerned.filter(m => m.renewed_season_id === se.id), todo = concerned.filter(m => m.renewed_season_id !== se.id);
-  const unsent = todo.filter(m => !m.renewal_sent_at && waLink(renewalPhone(m)));
-  box.innerHTML = title + `
-    <p class="small muted">Chaque membre de la saison passée reçoit un lien personnel : sa fiche est déjà remplie, il la vérifie, joint son justificatif de santé et l’envoie. La demande arrive dans les inscriptions en ligne et met à jour sa fiche existante.</p>
-    <div class="row wrap" style="gap:8px;align-items:center"><span class="badge ok">${done.length} réinscrit${done.length > 1 ? 's' : ''}</span><span class="badge">${todo.length} à réinscrire</span>
-      ${unsent.length ? `<a class="btn btn-primary btn-sm" id="rn-next" href="${esc(waUrl(renewalPhone(unsent[0]), renewalText(unsent[0])))}" target="_blank" rel="noopener" data-m="${unsent[0].id}">${icon('chat')}Envoyer au suivant : ${esc(fullName(unsent[0]))} (${unsent.length})</a>` : ''}</div>
-    ${todo.length ? `<div class="mt" id="rn-list">${todo.map(m => `<div class="bday" data-row="${m.id}"><div style="flex:1;min-width:0"><div style="font-weight:600">${esc(fullName(m))}</div>
-      <div class="small muted">${m.renewal_sent_at ? `Lien envoyé le ${fmtDate(m.renewal_sent_at.slice(0, 10))}` : waLink(renewalPhone(m)) ? 'Pas encore envoyé' : 'Pas de téléphone : copiez le lien'}</div></div>
-      ${waLink(renewalPhone(m)) ? `<a class="btn btn-sm" href="${esc(waUrl(renewalPhone(m), renewalText(m)))}" target="_blank" rel="noopener" data-send="${m.id}">${icon('chat')}${m.renewal_sent_at ? 'Relancer' : 'Envoyer'}</a>` : ''}
+  const wanted = todo.filter(m => m.renewal_wanted), waiting = todo.filter(m => !m.renewal_wanted);
+  const unsent = wanted.filter(m => !m.renewal_sent_at && waLink(renewalPhone(m)));
+  const row = (m, yes) => `<div class="bday" data-row="${m.id}"><div style="flex:1;min-width:0"><div style="font-weight:600">${esc(fullName(m))}</div>
+      <div class="small muted">${!yes ? 'Pas encore de réponse' : m.renewal_sent_at ? `Fiche envoyée le ${fmtDate(m.renewal_sent_at.slice(0, 10))}` : waLink(renewalPhone(m)) ? 'Fiche pas encore envoyée' : 'Pas de téléphone : copiez le lien'}</div></div>
+      ${yes ? `${waLink(renewalPhone(m)) ? `<a class="btn btn-sm" href="${esc(waUrl(renewalPhone(m), renewalText(m)))}" target="_blank" rel="noopener" data-send="${m.id}">${icon('chat')}${m.renewal_sent_at ? 'Relancer' : 'Envoyer'}</a>` : ''}
       <button class="icon-btn" data-copy="${m.id}" aria-label="Copier le lien de ${esc(fullName(m))}" title="Copier le lien">${icon('copy')}</button>
-      <button class="btn btn-sm" data-done="${m.id}" title="Réinscrit sur papier ou en main propre">${icon('check')}Réinscrit</button></div>`).join('')}</div>` : `<p class="small mt">${concerned.length ? 'Tous les membres de la saison passée sont réinscrits. 🎉' : 'Aucun membre inscrit avant cette saison.'}</p>`}`;
+      <button class="icon-btn" data-want="${m.id}" data-v="0" aria-label="Retirer de la liste « veut se réinscrire »" title="N’a finalement pas dit oui">${icon('x')}</button>`
+      : `<button class="btn btn-sm" data-want="${m.id}" data-v="1" title="La personne vous a dit vouloir se réinscrire">👍 Veut se réinscrire</button>`}
+      <button class="btn btn-sm" data-done="${m.id}" title="Réinscrit sur papier ou en main propre">${icon('check')}Réinscrit</button></div>`;
+  box.innerHTML = title + `
+    <p class="small muted">Notez les membres qui vous ont dit vouloir se réinscrire, puis envoyez-leur la fiche de renouvellement par WhatsApp. Elle est déjà remplie : ils corrigent ce qui a changé, remplissent et datent un nouveau questionnaire de santé et cochent les autorisations, sans quoi la demande ne part pas. La cotisation est automatiquement celle d’un ancien adhérent.</p>
+    <div class="row wrap" style="gap:8px;align-items:center"><span class="badge ok">${done.length} réinscrit${done.length > 1 ? 's' : ''}</span><span class="badge accent">${wanted.length} veu${wanted.length > 1 ? 'lent' : 't'} se réinscrire</span><span class="badge">${waiting.length} sans réponse</span>
+      ${unsent.length ? `<a class="btn btn-primary btn-sm" id="rn-next" href="${esc(waUrl(renewalPhone(unsent[0]), renewalText(unsent[0])))}" target="_blank" rel="noopener" data-m="${unsent[0].id}">${icon('chat')}Envoyer au suivant : ${esc(fullName(unsent[0]))} (${unsent.length})</a>` : ''}</div>
+    ${wanted.length ? `<div class="section-title mt">Veulent se réinscrire</div><div>${wanted.map(m => row(m, true)).join('')}</div>` : ''}
+    ${waiting.length ? `<div class="section-title mt">Pas encore de réponse</div><div>${waiting.map(m => row(m, false)).join('')}</div>` : ''}
+    ${todo.length ? '' : `<p class="small mt">${concerned.length ? 'Tous les membres de la saison passée sont réinscrits. 🎉' : 'Aucun membre inscrit avant cette saison.'}</p>`}`;
   const byId = id => data.find(m => m.id === id);
   const sent = id => sb.from('members').update({ renewal_sent_at: new Date().toISOString() }).eq('id', id).then(() => setTimeout(() => renewalCard(box), 400));
   $('#rn-next', box) && ($('#rn-next', box).onclick = e => sent(e.currentTarget.dataset.m));
   box.onclick = async e => {
-    const t = e.target.closest('[data-send],[data-copy],[data-done]'); if (!t) return;
+    const t = e.target.closest('[data-send],[data-copy],[data-done],[data-want]'); if (!t) return;
     if (t.dataset.send) return sent(t.dataset.send);
     if (t.dataset.copy) { try { await navigator.clipboard.writeText(renewalUrl(byId(t.dataset.copy))); toast('Lien personnel copié'); } catch { toast('Copie impossible', 'error'); } return; }
+    if (t.dataset.want) { const { error } = await sb.from('members').update({ renewal_wanted: t.dataset.v === '1' }).eq('id', t.dataset.want); if (error) return fail(error); return renewalCard(box); }
     if (t.dataset.done) { const { error } = await sb.from('members').update({ renewed_season_id: se.id }).eq('id', t.dataset.done); if (error) return fail(error); toast(`${byId(t.dataset.done).first_name} : réinscription notée`); renewalCard(box); }
   };
 }
@@ -334,9 +343,11 @@ export async function openRegistrations() {
           <dt>Urgence</dt><dd>${esc(d.emergency_contact || '—')} · ${esc(d.emergency_phone || '')}</dd>
           ${minor ? `<dt>Responsable légal</dt><dd>${esc(d.guardian_name || '—')} · ${esc(d.guardian_phone || '')}</dd><dt>Autorisation parentale</dt><dd>${yes(d.parental_authorization)}</dd>` : ''}
           ${d.medical_notes ? `<dt>Info médicale</dt><dd>${esc(d.medical_notes)}</dd>` : ''}
-          <dt>Santé</dt><dd>${d.health_mode === 'certificat' ? 'Certificat médical envoyé' : d.health_mode === 'questionnaire' ? `Questionnaire de santé : toutes les réponses « Non »${d.health_attested ? ' (attesté)' : ''}` : '—'}</dd>
+          <dt>Santé</dt><dd>${d.health_mode === 'certificat' ? 'Certificat médical envoyé' : d.health_mode === 'questionnaire' ? `Questionnaire de santé : toutes les réponses « Non »${d.health_attested ? ' (attesté)' : ''}` : '—'}${d.health_date ? ` · daté du ${fmtDate(d.health_date)}` : ''}</dd>
           <dt>Paiement prévu</dt><dd>${esc(d.payment_method || '—')}</dd>
-          <dt>Droit à l’image</dt><dd>${yes(d.consent_image)}</dd><dt>Connu par</dt><dd>${esc(d.how_found || '—')}</dd>
+          <dt>Droit à l’image</dt><dd>${yes(d.consent_image)}</dd>
+          <dt>Consentements</dt><dd>Données : ${yes(d.consent_data)} · Règlement lu : ${yes(d.rules_read)} · accepté : ${yes(d.rules_accepted)} · Assurance complémentaire : ${yes(d.insurance_informed)}</dd>
+          ${d.tshirt_size ? `<dt>T-shirt</dt><dd>${esc(d.tshirt_size)}</dd>` : ''}<dt>Connu par</dt><dd>${esc(d.how_found || '—')}</dd>
         </dl>${d.health_files?.length ? `<div class="row wrap mt" style="gap:6px">${healthFileButtons(d.health_files)}</div>` : ''}</div>`; }).join('') : '<div class="empty">Aucune demande en attente.</div>',
     // Envoi au tableau des adhérents ADAC des fiches validées (si la liaison est installée)
     foot: `${data.length && S.settings.adac_url ? '<label class="check" style="margin-right:auto;padding:0"><input type="checkbox" id="reg-adac" checked><span>Envoyer au tableau des adhérents ADAC les fiches validées</span></label>' : ''}<button class="btn" data-close>Fermer</button>`,
@@ -357,8 +368,13 @@ export async function openRegistrations() {
         if (d.health_files?.length) member.health_files = d.health_files;
         b.disabled = true;
         // Réinscription : on met à jour la fiche existante au lieu d'en créer une nouvelle
-        const prev = d.renewal_token ? (await sb.from('members').select('id, registration_date, discipline_id, level_id, fee_amount').eq('renewal_token', d.renewal_token).maybeSingle()).data : null;
+        const prev = d.renewal_token ? (await sb.from('members').select('*').eq('renewal_token', d.renewal_token).maybeSingle()).data : null;
         if (prev) {
+          // Réinscription : toujours le tarif ancien adhérent
+          const back = feeOptions().find(([l]) => l === RETURNING_FEE);
+          if (back) Object.assign(member, { fee_type: RETURNING_FEE, fee_amount: back[1] ?? null });
+          if ('health_date' in prev) member.health_date = d.health_date || null;
+          if ('renewal_wanted' in prev) member.renewal_wanted = false;
           Object.assign(member, { registration_date: prev.registration_date, discipline_id: prev.discipline_id ?? member.discipline_id, level_id: prev.level_id ?? member.level_id, fee_amount: member.fee_amount ?? prev.fee_amount,
             renewed_season_id: activeSeason()?.id || null, medical_certificate: !!member.medical_certificate, qss: !!member.qss });
           const { error } = await sb.from('members').update(member).eq('id', prev.id);
