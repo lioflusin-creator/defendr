@@ -9,7 +9,7 @@ import { loadSignatures, signatureImg } from './signatures.js';
    Comptabilité
    ===================================================================== */
 export const METHODS = ['Virement', 'Chèque', 'Espèces', 'Carte bancaire', 'Prélèvement', 'Autre'];
-S.acc = { tab: 'paiements', status: 'tous', archives: false, search: '' };
+S.acc = { tab: 'tous', status: 'tous', archives: false, search: '' };
 
 export async function loadAccounting() {
   const season = activeSeason();
@@ -59,21 +59,56 @@ export async function viewAccounting(view) {
     </div>
     <div class="toolbar between">
       <div class="chips">
+        <button class="chip ${A.tab === 'tous' ? 'active' : ''}" data-tab="tous">Tous <span class="n">${D.payments.filter(p => !p.archived).length + D.expenses.filter(e => !e.archived).length}</span></button>
         <button class="chip ${A.tab === 'paiements' ? 'active' : ''}" data-tab="paiements">Recettes <span class="n">${D.payments.filter(p => !p.archived).length}</span></button>
         <button class="chip ${A.tab === 'depenses' ? 'active' : ''}" data-tab="depenses">Dépenses <span class="n">${D.expenses.filter(e => !e.archived).length}</span></button>
       </div>
-      <button class="btn btn-primary" id="add">${icon('plus')}${A.tab === 'paiements' ? 'Nouvelle recette' : 'Nouvelle dépense'}</button>
+      ${A.tab === 'tous'
+        ? `<div class="chips"><button class="btn btn-primary" id="add-p">${icon('plus')}Recette</button><button class="btn btn-primary" id="add-e">${icon('plus')}Dépense</button></div>`
+        : `<button class="btn btn-primary" id="add">${icon('plus')}${A.tab === 'paiements' ? 'Nouvelle recette' : 'Nouvelle dépense'}</button>`}
     </div>
     <div class="toolbar">
-      <input class="input" type="search" id="acc-search" placeholder="${A.tab === 'paiements' ? 'Rechercher une recette…' : 'Rechercher une dépense…'}" value="${esc(A.search)}" aria-label="Rechercher">
-      ${A.tab === 'paiements' ? `<div class="chips">${[['tous', 'Tous'], ['payé', 'Payés'], ['en attente', 'En attente'], ['a-pointer', 'À pointer']].map(([k, l]) => `<button class="chip ${A.status === k ? 'active' : ''}" data-st="${k}">${l}</button>`).join('')}</div>` : `<div class="chips"><button class="chip ${A.status === 'a-pointer' ? 'active' : ''}" data-st="${A.status === 'a-pointer' ? 'tous' : 'a-pointer'}">À pointer</button></div>`}
+      <input class="input" type="search" id="acc-search" placeholder="${A.tab === 'tous' ? 'Rechercher une opération…' : A.tab === 'paiements' ? 'Rechercher une recette…' : 'Rechercher une dépense…'}" value="${esc(A.search)}" aria-label="Rechercher">
+      ${A.tab === 'tous' ? `<div class="chips">${[['tous', 'Tous'], ['a-pointer', 'À pointer']].map(([k, l]) => `<button class="chip ${A.status === k ? 'active' : ''}" data-st="${k}">${l}</button>`).join('')}</div>`
+        : A.tab === 'paiements' ? `<div class="chips">${[['tous', 'Tous'], ['payé', 'Payés'], ['en attente', 'En attente'], ['a-pointer', 'À pointer']].map(([k, l]) => `<button class="chip ${A.status === k ? 'active' : ''}" data-st="${k}">${l}</button>`).join('')}</div>` : `<div class="chips"><button class="chip ${A.status === 'a-pointer' ? 'active' : ''}" data-st="${A.status === 'a-pointer' ? 'tous' : 'a-pointer'}">À pointer</button></div>`}
       <label class="check" style="margin-left:auto"><input type="checkbox" id="arch" ${A.archives ? 'checked' : ''}><span>Voir les archives</span></label>
     </div>
     <div class="card" id="acc-list"></div>`;
 
   const draw = () => {
     const q = norm(A.search), box = $('#acc-list');
-    if (A.tab === 'paiements') {
+    if (A.tab === 'tous') {
+      const ptr = A.status === 'a-pointer';
+      const rows = [
+        ...D.payments.filter(p => p.archived === A.archives)
+          .filter(p => !ptr || (p.status === 'payé' && !p.bank_checked))
+          .filter(p => !q || norm(payer(p) + ' ' + p.payment_type + ' ' + (p.notes || '')).includes(q))
+          .map(p => ({ kind: 'p', id: p.id, date: p.payment_date, x: p })),
+        ...D.expenses.filter(e => e.archived === A.archives)
+          .filter(e => !ptr || !e.bank_checked)
+          .filter(e => !q || norm(e.label + ' ' + e.category + ' ' + (e.supplier || '') + ' ' + (e.notes || '')).includes(q))
+          .map(e => ({ kind: 'e', id: e.id, date: e.expense_date, x: e })),
+      ].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+      if (!rows.length) { box.innerHTML = '<div class="empty">Aucune opération.</div>'; return; }
+      const who = r => r.kind === 'p' ? payer(r.x) : r.x.label;
+      const detail = r => r.kind === 'p' ? r.x.payment_type : (r.x.category || '—');
+      const sub = r => r.kind === 'p' ? (r.x.member_id ? r.x.notes : 'Hors adhérent') : [r.x.supplier, r.x.notes].filter(Boolean).join(' · ');
+      const amount = r => r.kind === 'p' ? `<span style="color:var(--ok)">+${fmtMoney(r.x.amount)}</span>` : `<span style="color:var(--danger)">−${fmtMoney(r.x.amount)}</span>`;
+      const kindBadge = r => r.kind === 'p' ? '<span class="badge ok">Recette</span>' : '<span class="badge danger">Dépense</span>';
+      const status = r => r.kind === 'p' ? `<span class="badge ${r.x.status === 'payé' ? 'ok' : 'warn'}">${r.x.status === 'payé' ? 'Payé' : 'En attente'}</span>` : '';
+      box.innerHTML = `<div class="table-wrap only-desktop"><table class="table"><thead><tr><th title="Pointé sur le relevé bancaire">Pt</th><th></th><th>Libellé / origine</th><th>Type / catégorie</th><th>Montant</th><th>Mode</th><th>Date</th><th>Statut</th><th></th></tr></thead><tbody>
+        ${rows.map(r => `<tr><td><input type="checkbox" class="pt" data-pt="${r.id}" data-kind="${r.kind}" ${r.x.bank_checked ? 'checked' : ''} aria-label="Pointé"></td>
+          <td>${kindBadge(r)}</td>
+          <td>${r.kind === 'p' && r.x.member_id ? `<a href="#/membres/${r.x.member_id}" style="font-weight:600;text-decoration:none">${esc(who(r))}</a>` : `<span style="font-weight:600">${esc(who(r))}</span>`}${sub(r) ? `<div class="small muted">${esc(sub(r))}</div>` : ''}</td>
+          <td>${esc(detail(r))}</td><td style="font-weight:700">${amount(r)}</td><td>${esc(r.x.method || '—')}</td>
+          <td>${fmtDate(r.date)}</td><td>${status(r)}</td>
+          <td style="white-space:nowrap"><button class="icon-btn" data-edit="${r.id}" data-kind="${r.kind}" aria-label="Modifier">${icon('edit')}</button></td></tr>`).join('')}
+      </tbody></table></div>
+      <div class="list only-mobile">${rows.map(r => `<div class="list-item" data-edit="${r.id}" data-kind="${r.kind}">
+        <input type="checkbox" class="pt" data-pt="${r.id}" data-kind="${r.kind}" ${r.x.bank_checked ? 'checked' : ''} aria-label="Pointé">
+        <div class="grow"><div style="font-weight:600">${esc(who(r))}</div><div class="small muted">${fmtDate(r.date)} · ${r.kind === 'p' ? 'Recette' : 'Dépense'} · ${esc(detail(r))}</div></div>
+        <div class="right"><strong>${amount(r)}</strong>${status(r)}</div></div>`).join('')}</div>`;
+    } else if (A.tab === 'paiements') {
       const rows = D.payments.filter(p => p.archived === A.archives)
         .filter(p => A.status === 'tous' || (A.status === 'a-pointer' ? (p.status === 'payé' && !p.bank_checked) : p.status === A.status))
         .filter(p => !q || norm(payer(p) + ' ' + p.payment_type + ' ' + (p.notes || '')).includes(q));
@@ -107,19 +142,21 @@ export async function viewAccounting(view) {
         <div class="grow"><div style="font-weight:600">${esc(e.label)}</div><div class="small muted">${fmtDate(e.expense_date)} · ${esc(e.category || '')}</div></div>
         <div class="right"><strong style="color:var(--danger)">−${fmtMoney(e.amount)}</strong></div></div>`).join('')}</div>`;
     }
+    // Recette ou dépense ? Dans « Tous », chaque ligne porte son type (data-kind).
+    const isPay = el => el.dataset.kind ? el.dataset.kind === 'p' : A.tab === 'paiements';
     $$('.pt', box).forEach(cb => {
       cb.onclick = ev => ev.stopPropagation();
       cb.onchange = async () => {
-        const table = A.tab === 'paiements' ? 'payments' : 'expenses';
+        const table = isPay(cb) ? 'payments' : 'expenses';
         const { error } = await sb.from(table).update({ bank_checked: cb.checked }).eq('id', cb.dataset.pt);
         if (error) { cb.checked = !cb.checked; return fail(error); }
-        const item = (A.tab === 'paiements' ? D.payments : D.expenses).find(x => x.id === cb.dataset.pt); item.bank_checked = cb.checked;
+        const item = (isPay(cb) ? D.payments : D.expenses).find(x => x.id === cb.dataset.pt); item.bank_checked = cb.checked;
         const H2 = accStatsHtml(accountingTotals(D), D.season);
         $('#acc-stats').innerHTML = H2.cards; const sub = $('#acc-sub'); if (sub) sub.innerHTML = H2.sub;
         toast(cb.checked ? 'Pointé' : 'Pointage retiré');
       };
     });
-    $$('[data-edit]', box).forEach(b => b.onclick = () => A.tab === 'paiements'
+    $$('[data-edit]', box).forEach(b => b.onclick = () => isPay(b)
       ? paymentForm(D.payments.find(p => p.id === b.dataset.edit))
       : expenseForm(D.expenses.find(e => e.id === b.dataset.edit)));
   };
@@ -128,7 +165,8 @@ export async function viewAccounting(view) {
   $$('[data-tab]', view).forEach(b => b.onclick = () => { A.tab = b.dataset.tab; A.status = 'tous'; A.search = ''; route(); });
   $$('[data-st]', view).forEach(b => b.onclick = () => { A.status = b.dataset.st; route(); });
   $('#arch').onchange = e => { A.archives = e.target.checked; route(); };
-  $('#add').onclick = () => A.tab === 'paiements' ? paymentForm(null) : expenseForm(null);
+  if (A.tab === 'tous') { $('#add-p').onclick = () => paymentForm(null); $('#add-e').onclick = () => expenseForm(null); }
+  else $('#add').onclick = () => A.tab === 'paiements' ? paymentForm(null) : expenseForm(null);
   $('#recu').onclick = () => receiptForm();
   $('#bilan').onclick = () => go('/bilan');
   $('#pdf').onclick = () => exportPdf(D);
@@ -210,7 +248,7 @@ export function expenseForm(e) {
         if (!d.label || d.amount == null || !d.expense_date) return toast('Libellé, montant et date sont obligatoires.', 'error');
         const { error } = e ? await sb.from('expenses').update(d).eq('id', e.id) : await sb.from('expenses').insert({ ...d, season_id: activeSeason()?.id || null });
         if (error) return fail(error);
-        closeModal(); toast(e ? 'Dépense mise à jour' : 'Dépense enregistrée'); S.acc.tab = 'depenses'; route();
+        closeModal(); toast(e ? 'Dépense mise à jour' : 'Dépense enregistrée'); if (S.acc.tab !== 'tous') S.acc.tab = 'depenses'; route();
       };
       if (e) {
         $('#ef-arch', root).onclick = async () => { const { error } = await sb.from('expenses').update({ archived: !e.archived }).eq('id', e.id); if (error) return fail(error); closeModal(); toast(e.archived ? 'Dépense désarchivée' : 'Dépense archivée'); route(); };
