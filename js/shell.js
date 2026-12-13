@@ -45,7 +45,10 @@ export function navLinks(path) {
   }).join('');
 }
 export function sideFoot() {
+  const st = S.settings || {};
+  const bureau = [['Président(e)', st.president_name], ['Trésorier(ère)', st.treasurer_name], ['Secrétaire', st.secretary_name]].filter(([, n]) => n);
   return `<div class="side-foot">
+    ${bureau.length ? `<div class="bureau">${bureau.map(([r, n]) => `<div><span class="role">${r}</span> ${esc(n)}</div>`).join('')}</div>` : ''}
     <div class="who">${esc(S.profile?.full_name || S.session?.user?.email)}</div>
     <div class="role">${esc(roleLabel(S.profile?.role))}</div>
     <button data-logout>Se déconnecter</button>

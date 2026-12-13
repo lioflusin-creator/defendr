@@ -96,6 +96,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .nav svg { width: 18px; height: 18px; flex-shrink: 0; }
 .nav .soon { margin-left: auto; font-size: 10px; opacity: .6; text-transform: uppercase; letter-spacing: .5px; }
 .side-foot { margin-top: auto; padding: 12px 8px 0; border-top: 1px solid rgba(255,255,255,.08); font-size: 13px; }
+.side-foot .bureau { margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid rgba(255,255,255,.08); font-size: 12px; line-height: 1.6; color: #fff; }
+.side-foot .bureau .role { display: block; font-size: 11px; line-height: 1.2; margin-top: 4px; }
 .side-foot .who { color: #fff; }
 .side-foot .role { opacity: .7; font-size: 12px; }
 .side-foot button { margin-top: 10px; background: none; border: 1px solid rgba(255,255,255,.15); color: var(--side-text); border-radius: 8px; padding: 6px 10px; cursor: pointer; font-size: 13px; }

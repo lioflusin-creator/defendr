@@ -904,3 +904,7 @@ alter table public.members
 alter table public.members
   add column if not exists renewal_wanted boolean not null default false,
   add column if not exists health_date date;
+
+-- ---------- migration-18 : nom du/de la secrétaire ----------
+alter table public.club_settings
+  add column if not exists secretary_name text;

@@ -47,6 +47,7 @@ export async function viewSettings(view) {
         <div class="form-grid">
           <div class="field"><label for="st-pres">Président(e)</label><input class="input" id="st-pres" name="president_name" value="${esc(s.president_name || '')}"></div>
           ${'treasurer_name' in s ? `<div class="field"><label for="st-treas">Trésorier(ère)</label><input class="input" id="st-treas" name="treasurer_name" value="${esc(s.treasurer_name || '')}"></div>` : ''}
+          ${'secretary_name' in s ? `<div class="field"><label for="st-secr">Secrétaire</label><input class="input" id="st-secr" name="secretary_name" value="${esc(s.secretary_name || '')}"></div>` : ''}
           <div class="field"><label for="st-legal">N° RNA</label><input class="input" id="st-legal" name="club_legal_id" value="${esc(s.club_legal_id || '')}" placeholder="W343…"></div>
         </div>
         ${'club_siret' in s ? `<div class="field"><label for="st-siret">N° SIRET <span class="muted">(si le club en a un)</span></label><input class="input" id="st-siret" name="club_siret" value="${esc(s.club_siret || '')}" inputmode="numeric" placeholder="14 chiffres"></div>` : ''}
